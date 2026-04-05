@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>済々黌東京同窓会2026 受付</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:      #0f172a;
+      --surface: #1e293b;
+      --border:  #334155;
+      --text:    #f1f5f9;
+      --sub:     #94a3b8;
+      --green:   #34d399;
+      --blue:    #3b82f6;
+      --orange:  #fb923c;
+      --purple:  #c084fc;
+      --red:     #ef4444;
+    }
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Sans', 'Meiryo', sans-serif;
+      background: var(--bg); color: var(--text);
+    }
+    body {
+      display: flex; flex-direction: column; align-items: center;
+      min-height: 100%;
+      padding-bottom: max(env(safe-area-inset-bottom), 20px);
+    }
+    header {
+      width: 100%; background: var(--surface);
+      padding: 14px 16px; text-align: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      position: sticky; top: 0; z-index: 10;
+    }
+    header h1 { font-size: clamp(0.9rem, 3.5vw, 1.1rem); font-weight: bold; }
+    header p  { font-size: clamp(0.68rem, 2.5vw, 0.78rem); color: var(--sub); margin-top: 3px; }
+    .main {
+      width: 100%; max-width: 520px;
+      padding: 16px 16px 0; flex: 1;
+      display: flex; flex-direction: column; gap: 12px;
+    }
+
+    /* カメラ */
+    #camera-area {
+      position: relative; width: 100%;
+      border-radius: 16px; overflow: hidden;
+      background: #000; aspect-ratio: 1 / 1;
+      box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    }
+    #video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    #canvas { display: none; }
+    .scan-frame {
+      position: absolute; inset: 0;
+      display: flex; align-items: center; justify-content: center;
+      pointer-events: none;
+    }
+    .scan-box { width: 56%; aspect-ratio: 1; position: relative; }
+    .scan-box::before, .scan-box::after,
+    .scan-box > span::before, .scan-box > span::after {
+      content: ''; position: absolute;
+      width: 24px; height: 24px;
+      border-color: var(--green); border-style: solid; border-radius: 3px;
+    }
+    .scan-box::before        { top:-2px;    left:-2px;    border-width: 3px 0 0 3px; }
+    .scan-box::after         { top:-2px;    right:-2px;   border-width: 3px 3px 0 0; }
+    .scan-box > span::before { bottom:-2px; left:-2px;    border-width: 0 0 3px 3px; }
+    .scan-box > span::after  { bottom:-2px; right:-2px;   border-width: 0 3px 3px 0; }
+    .scan-line {
+      position: absolute; left: 5%; width: 90%; height: 2px;
+      background: linear-gradient(90deg, transparent, var(--green) 50%, transparent);
+      animation: scan-anim 2s ease-in-out infinite;
+    }
+    @keyframes scan-anim {
+      0%   { top:8%;  opacity:0; } 10% { opacity:1; }
+      90%  { opacity:1; } 100% { top:92%; opacity:0; }
+    }
+    #start-overlay {
+      position: absolute; inset: 0;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.85); gap: 14px;
+    }
+    #start-overlay.hidden { display: none; }
+    #start-overlay .cam-icon { font-size: 3rem; }
+    #start-overlay p { color: #ccc; font-size: 0.9rem; text-align: center; }
+    #start-btn {
+      padding: 12px 32px; border-radius: 50px; border: none;
+      background: var(--green); color: #052e16;
+      font-size: 1rem; font-weight: bold; cursor: pointer;
+    }
+
+    #status-bar {
+      text-align: center; font-size: 0.82rem;
+      color: var(--sub); min-height: 24px; padding: 2px 0;
+    }
+    #camera-error {
+      display: none;
+      background: #1a0a0a; border: 1px solid var(--red);
+      border-radius: 12px; padding: 16px;
+      font-size: 0.85rem; line-height: 1.8;
+    }
+    #camera-error.show { display: block; }
+    #error-title  { color: var(--red); font-weight: bold; margin-bottom: 8px; font-size: 0.95rem; }
+    #error-detail {
+      background: #0f0505; border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+      font-family: monospace; font-size: 0.82rem;
+      color: #fca5a5; white-space: pre-wrap; word-break: break-all;
+    }
+    #error-hint { color: #fcd34d; margin-bottom: 12px; }
+    #retry-btn {
+      padding: 9px 20px; border-radius: 8px; border: none;
+      background: var(--blue); color: #fff;
+      font-size: 0.9rem; font-weight: bold; cursor: pointer;
+    }
+
+    /* 手動入力 */
+    .manual-section { background: var(--surface); border-radius: 14px; padding: 14px 16px; }
+    .manual-section h2 { font-size: 0.82rem; color: var(--sub); margin-bottom: 10px; font-weight: normal; }
+    .manual-row { display: flex; gap: 8px; }
+    .manual-row input {
+      flex: 1; padding: 13px 14px; border-radius: 10px;
+      border: 1px solid var(--border); background: var(--bg);
+      color: var(--text); font-size: 1rem; outline: none; min-width: 0;
+    }
+    .manual-row input:focus { border-color: var(--blue); }
+    .manual-row button {
+      padding: 13px 20px; border-radius: 10px; border: none;
+      background: var(--blue); color: #fff;
+      font-size: 0.95rem; font-weight: bold; cursor: pointer; white-space: nowrap;
+    }
+    .manual-row button:active { opacity: 0.8; }
+
+    /* 結果オーバーレイ */
+    #result-overlay {
+      display: none; position: fixed; inset: 0;
+      background: rgba(0,0,0,0.78); z-index: 100;
+      align-items: center; justify-content: center; padding: 20px;
+    }
+    #result-overlay.show { display: flex; }
+    #result-card {
+      width: 100%; max-width: 400px; border-radius: 22px;
+      padding: 36px 24px 28px; text-align: center;
+      animation: pop-in 0.25s cubic-bezier(0.34,1.56,0.64,1);
+    }
+    @keyframes pop-in {
+      from { transform:scale(0.75); opacity:0; }
+      to   { transform:scale(1);   opacity:1; }
+    }
+    #result-card.ok    { background:#052e16; border:2px solid var(--green); }
+    #result-card.warn  { background:#431407; border:2px solid var(--orange); }
+    #result-card.error { background:#3b0764; border:2px solid var(--purple); }
+    .result-icon  { font-size: clamp(3rem,10vw,4rem); margin-bottom:10px; line-height:1; }
+    .result-title { font-size: clamp(1.4rem,5vw,1.8rem); font-weight:bold; margin-bottom:10px; }
+    #result-card.ok    .result-title { color: var(--green); }
+    #result-card.warn  .result-title { color: var(--orange); }
+    #result-card.error .result-title { color: var(--purple); }
+    .result-name   { font-size:clamp(1.2rem,4.5vw,1.5rem); font-weight:bold; color:#fff; margin:10px 0 4px; }
+    .result-detail { font-size:0.9rem; color:#cbd5e1; line-height:1.7; margin-bottom:28px; }
+    #dismiss-btn {
+      width:100%; padding:15px; border-radius:14px; border:none;
+      background:rgba(255,255,255,0.15); color:#fff;
+      font-size:1.05rem; font-weight:bold; cursor:pointer; letter-spacing:0.05em;
+    }
+    #dismiss-btn:active { background:rgba(255,255,255,0.25); }
+
+    /* ローディング */
+    #loading {
+      display:none; position:fixed; inset:0;
+      background:rgba(0,0,0,0.55); z-index:200;
+      align-items:center; justify-content:center;
+    }
+    #loading.show { display:flex; }
+    .spinner {
+      width:56px; height:56px;
+      border:5px solid rgba(255,255,255,0.2);
+      border-top-color: var(--green);
+      border-radius:50%; animation:spin 0.7s linear infinite;
+    }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>済々黌東京同窓会2026 受付</h1>
+  <p>参加者のQRコードをスキャンしてください</p>
+</header>
+
+<div class="main">
+  <div id="camera-area">
+    <video id="video" playsinline muted></video>
+    <canvas id="canvas"></canvas>
+    <div class="scan-frame" id="scan-frame" style="display:none;">
+      <div class="scan-box"><span></span><div class="scan-line"></div></div>
+    </div>
+    <div id="start-overlay" onclick="startCamera()">
+      <div class="cam-icon">📷</div>
+      <p>タップしてカメラを起動</p>
+      <button id="start-btn">カメラを起動する</button>
+    </div>
+  </div>
+
+  <div id="status-bar">カメラを起動するには上をタップしてください</div>
+
+  <div id="camera-error">
+    <div id="error-title">⚠️ カメラエラー</div>
+    <div id="error-detail"></div>
+    <div id="error-hint"></div>
+    <button id="retry-btn" onclick="retryCam()">🔄 再試行</button>
+  </div>
+
+  <div class="manual-section">
+    <h2>受付番号で直接確認する</h2>
+    <div class="manual-row">
+      <input type="text" id="manual-input"
+             placeholder="例: R0001" maxlength="5"
+             autocomplete="off" autocapitalize="characters" inputmode="text" />
+      <button onclick="submitManual()">確認</button>
+    </div>
+  </div>
+</div>
+
+<div id="result-overlay">
+  <div id="result-card">
+    <div class="result-icon"  id="result-icon"></div>
+    <div class="result-title" id="result-title"></div>
+    <div class="result-name"  id="result-name"></div>
+    <div class="result-detail" id="result-detail"></div>
+    <button id="dismiss-btn" onclick="dismiss()">次の方へ →</button>
+  </div>
+</div>
+
+<div id="loading"><div class="spinner"></div></div>
+
+<script>
+  // ================================================================
+  // ★ GAS WebアプリのURLをここに設定する
+  // GASエディタ → デプロイ → デプロイを管理 → WebアプリのURL
+  // ================================================================
+  const GAS_API_URL = 'YOUR_GAS_WEB_APP_URL';
+
+  const video     = document.getElementById('video');
+  const canvas    = document.getElementById('canvas');
+  const ctx       = canvas.getContext('2d', { willReadFrequently: true });
+  const statusEl  = document.getElementById('status-bar');
+  const startOvl  = document.getElementById('start-overlay');
+  const scanFrame = document.getElementById('scan-frame');
+  const camError  = document.getElementById('camera-error');
+
+  let scanning   = false;
+  let lastQr     = '';
+  let lastQrTime = 0;
+
+  // ── カメラ起動 ────────────────────────────────────────
+  async function startCamera() {
+    startOvl.classList.add('hidden');
+    camError.classList.remove('show');
+    statusEl.textContent = 'カメラを起動しています...';
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showCameraError('NotSupportedError',
+        'navigator.mediaDevices が存在しません。\nHTTPSでアクセスしているか確認してください。',
+        'Chrome最新版 + HTTPS環境でお試しください。');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 1280 } }
+      });
+      video.srcObject = stream;
+      await video.play();
+      scanFrame.style.display = 'flex';
+      statusEl.textContent = 'QRコードをスキャン枠に合わせてください';
+      scanning = true;
+      requestAnimationFrame(scanLoop);
+    } catch (err) {
+      const hints = {
+        'NotAllowedError':  'アドレスバー左の 🔒 アイコン → カメラ → 「許可する」を選択してページを再読み込みしてください。',
+        'NotFoundError':    'カメラが見つかりません。カメラが接続・有効になっているか確認してください。',
+        'NotReadableError': '他のアプリがカメラを使用中です。閉じてから再試行してください。',
+      };
+      showCameraError(
+        err.name,
+        'name: ' + err.name + '\nmessage: ' + (err.message || '(なし)'),
+        hints[err.name] || '不明なエラーです。ブラウザを再起動して試してください。'
+      );
+    }
+  }
+
+  function showCameraError(title, detail, hint) {
+    document.getElementById('error-title').textContent  = '⚠️ ' + title;
+    document.getElementById('error-detail').textContent = detail;
+    document.getElementById('error-hint').textContent   = hint;
+    camError.classList.add('show');
+    statusEl.textContent = '手動入力から受付できます';
+  }
+
+  function retryCam() {
+    camError.classList.remove('show');
+    startOvl.classList.remove('hidden');
+    statusEl.textContent = 'カメラを起動するには上をタップしてください';
+  }
+
+  // ── スキャンループ ─────────────────────────────────────
+  function scanLoop() {
+    if (video.readyState === video.HAVE_ENOUGH_DATA && scanning) {
+      canvas.width  = video.videoWidth;
+      canvas.height = video.videoHeight;
+      ctx.drawImage(video, 0, 0);
+      const img  = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(img.data, img.width, img.height, { inversionAttempts: 'dontInvert' });
+      if (code) {
+        const now = Date.now();
+        if (code.data !== lastQr || now - lastQrTime > 3000) {
+          lastQr = code.data; lastQrTime = now;
+          callApi('checkIn', { qr: code.data });
+        }
+      }
+    }
+    requestAnimationFrame(scanLoop);
+  }
+
+  // ── 手動入力 ──────────────────────────────────────────
+  function submitManual() {
+    const val = document.getElementById('manual-input').value.trim().toUpperCase();
+    if (!val) return;
+    callApi('checkInByReceiptNumber', { receiptNumber: val });
+  }
+  document.getElementById('manual-input').addEventListener('keydown', e => {
+    if (e.key === 'Enter') submitManual();
+  });
+
+  // ── GAS API 呼び出し ──────────────────────────────────
+  async function callApi(action, params) {
+    scanning = false;
+    setLoading(true);
+    try {
+      const qs = new URLSearchParams({ action, ...params }).toString();
+      const res = await fetch(GAS_API_URL + '?' + qs);
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const result = await res.json();
+      showResult(result);
+    } catch (err) {
+      showResult({ success: false, error: 'APIエラー: ' + err.message });
+    }
+  }
+
+  // ── 結果表示 ──────────────────────────────────────────
+  function showResult(result) {
+    setLoading(false);
+    const card   = document.getElementById('result-card');
+    const icon   = document.getElementById('result-icon');
+    const title  = document.getElementById('result-title');
+    const name   = document.getElementById('result-name');
+    const detail = document.getElementById('result-detail');
+
+    card.className = '';
+    name.textContent = '';
+
+    if (result.success) {
+      card.classList.add('ok');
+      icon.textContent  = '✅';
+      title.textContent = '入場OK';
+      name.textContent  = result.name + ' 様';
+      detail.innerHTML  = result.gradYear
+        + '<br><span style="color:#64748b;font-size:0.82rem;">受付番号: ' + result.receiptNumber + '</span>';
+      if (navigator.vibrate) navigator.vibrate([100]);
+    } else if (result.alreadyUsed) {
+      card.classList.add('warn');
+      icon.textContent  = '⚠️';
+      title.textContent = '使用済みQR';
+      detail.innerHTML  = '同じQRコードがすでに使用されています。'
+        + '<br><span style="color:var(--orange);">' + (result.checkedInAt || '') + '</span>';
+      if (navigator.vibrate) navigator.vibrate([100, 80, 100]);
+    } else {
+      card.classList.add('error');
+      icon.textContent  = '❌';
+      title.textContent = 'エラー';
+      detail.textContent = result.error || '不明なエラーが発生しました';
+      if (navigator.vibrate) navigator.vibrate([100, 80, 100]);
+    }
+    document.getElementById('result-overlay').classList.add('show');
+  }
+
+  function dismiss() {
+    document.getElementById('result-overlay').classList.remove('show');
+    document.getElementById('manual-input').value = '';
+    scanning = true;
+  }
+
+  function setLoading(show) {
+    document.getElementById('loading').classList.toggle('show', show);
+  }
+</script>
+</body>
+</html>
